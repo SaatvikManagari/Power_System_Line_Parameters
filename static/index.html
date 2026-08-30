@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Line Constants Studio — GMR · GMD · L · C · R Solver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">⏚</span>
+    <div class="brand-text">
+      <h1>Line Constants Studio</h1>
+      <p>GMR · GMD · Inductance · Capacitance · Resistance</p>
+    </div>
+  </div>
+
+  <div class="system-toggle" id="system-toggle">
+    <button data-system="single_phase" class="seg-btn">Single Phase</button>
+    <button data-system="three_phase" class="seg-btn active">Three Phase</button>
+    <button data-system="custom" class="seg-btn">Custom N-Phase</button>
+  </div>
+
+  <div class="topbar-fields">
+    <label class="field-inline">
+      <span>Frequency</span>
+      <div class="input-unit">
+        <input type="number" id="freq-input" value="50" min="1" step="1" />
+        <span>Hz</span>
+      </div>
+    </label>
+    <label class="field-inline">
+      <span>Line length</span>
+      <div class="input-unit">
+        <input type="number" id="length-input" value="100" min="0.001" step="1" />
+        <span>km</span>
+      </div>
+    </label>
+    <button id="calculate-btn" class="primary-btn">Solve ▸</button>
+  </div>
+</header>
+
+<main class="layout">
+
+  <aside class="left-panel">
+    <section class="panel-block">
+      <h2>Active phase</h2>
+      <p class="hint">New conductors are placed into this cluster.</p>
+      <div class="phase-chips" id="phase-chips"></div>
+      <button id="add-cluster-btn" class="ghost-btn small" style="display:none;">+ Add phase</button>
+    </section>
+
+    <section class="panel-block">
+      <h2>Conductor type</h2>
+      <select id="conductor-type-select"></select>
+      <div id="custom-conductor-fields" class="custom-fields" style="display:none;">
+        <label>Outer diameter (mm)
+          <input type="number" id="custom-diameter" value="20" min="0.1" step="0.1" />
+        </label>
+        <label>Self GMR — r′ (mm)
+          <input type="number" id="custom-gmr" value="7.79" min="0.01" step="0.01" />
+        </label>
+        <label>Resistance (Ω/km)
+          <input type="number" id="custom-resistance" value="0.1" min="0.0001" step="0.001" />
+        </label>
+      </div>
+      <p class="hint">Click empty grid space to place a conductor of this type into the active phase. Drag placed conductors to reposition.</p>
+    </section>
+
+    <section class="panel-block">
+      <h2>Quick layouts</h2>
+      <div class="preset-grid" id="preset-grid"></div>
+    </section>
+
+    <section class="panel-block">
+      <button id="clear-btn" class="ghost-btn danger">Clear all conductors</button>
+    </section>
+  </aside>
+
+  <section class="canvas-panel">
+    <div class="canvas-toolbar">
+      <div class="coord-readout" id="coord-readout">x: 0.00 m &nbsp; y: 0.00 m</div>
+      <div class="zoom-controls">
+        <button id="zoom-out" class="icon-btn" title="Zoom out">－</button>
+        <span id="zoom-level">25 px/m</span>
+        <button id="zoom-in" class="icon-btn" title="Zoom in">＋</button>
+        <button id="zoom-fit" class="icon-btn" title="Fit to conductors">⤢</button>
+      </div>
+    </div>
+    <div class="svg-wrap">
+      <svg id="grid-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div class="canvas-footer">
+      <span id="selection-info">No conductor selected</span>
+      <button id="delete-selected-btn" class="ghost-btn danger small" disabled>Delete selected</button>
+    </div>
+  </section>
+
+  <aside class="right-panel">
+    <section class="panel-block" id="cluster-list-block">
+      <h2>Phase clusters</h2>
+      <div id="cluster-list"></div>
+    </section>
+
+    <section class="panel-block" id="results-block">
+      <h2>Results</h2>
+      <div id="results-empty" class="hint">Place conductors for every phase, then press <strong>Solve</strong>.</div>
+      <div id="results-content" style="display:none;"></div>
+    </section>
+  </aside>
+
+</main>
+
+<footer class="app-footer">
+  Conductor library values are approximate published catalogue figures for learning and preliminary design — verify against a manufacturer datasheet or IS 398 tables before real engineering use. Formulas: L = (μ₀/2π)·ln(GMD/GMR), C = 2πε₀ / ln(GMD/GMR꜀).
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
