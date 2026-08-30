@@ -189,6 +189,25 @@ select, .custom-fields input {
 .custom-fields label { font-size: 11px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
 .custom-fields input { font-family: var(--mono); }
 
+.stacked-label {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 11px; color: var(--text-dim);
+  margin-top: 10px;
+}
+.stacked-label:first-of-type { margin-top: 0; }
+.stacked-label input, .stacked-label select { font-family: var(--mono); }
+
+.computed-preview {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
 .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ghost-btn {
   background: transparent;
@@ -285,6 +304,29 @@ select, .custom-fields input {
   padding: 3px 5px;
   font-family: var(--mono);
   font-size: 11px;
+}
+.cluster-conductor-row2 {
+  display: grid;
+  grid-template-columns: 28px 1fr 1.3fr;
+  gap: 6px;
+  align-items: center;
+  padding: 0 10px 7px;
+  border-top: none;
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+.cluster-conductor-row2 input, .cluster-conductor-row2 select {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 3px 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+.cluster-conductor-row2::before {
+  content: "";
 }
 .row-del {
   background: transparent; border: none; color: var(--text-dimmer);

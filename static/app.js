@@ -20,12 +20,25 @@ const SYSTEM_PRESETS = {
   ]),
 };
 
+// Strand / bundle configurations. `n` = number of sub-conductors placed
+// per click, arranged by bundleOffsets() below relative to the click
+// point (which becomes the bundle's geometric centre).
+const BUNDLE_TYPES = [
+  { id: "single", label: "Single conductor", n: 1, defaultSpacing: null },
+  { id: "bundle2", label: "2-Bundle (twin)", n: 2, defaultSpacing: 0.40 },
+  { id: "bundle3", label: "3-Bundle (triangular)", n: 3, defaultSpacing: 0.40 },
+  { id: "bundle4", label: "4-Bundle (square)", n: 4, defaultSpacing: 0.40 },
+  { id: "acsr_6_1", label: "6/1 ACSR (6 strands around 1 core)", n: 7, defaultSpacing: 0.02 },
+  { id: "bundle7", label: "7-Bundle (hex ring + centre)", n: 7, defaultSpacing: 0.45 },
+];
+
 const state = {
   systemType: "three_phase",
   clusters: SYSTEM_PRESETS.three_phase(),
   activeClusterId: "A",
-  conductorLibrary: [],
-  selectedTypeId: "acsr_drake",
+  conductorLibrary: [], // materials: [{id, name, resistivity_ohm_m, gmr_factor}]
+  selectedMaterialId: "acsr",
+  selectedBundleId: "single",
   selectedConductor: null, // {clusterId, conductorId}
   view: { pxPerMeter: 25, originXpx: 0, originYpx: 0 }, // origin = world (0,0), screenY grows down
   nextConductorSeq: {}, // per-cluster counter for labels
@@ -65,7 +78,9 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   resetOrigin();
   await loadConductorLibrary();
-  buildConductorTypeSelect();
+  buildMaterialSelect();
+  buildBundleTypeSelect();
+  updateConductorPreview();
   buildPresetButtons();
   bindTopbar();
   bindCanvas();
@@ -86,46 +101,130 @@ function resetOrigin() {
 // Conductor library
 // ---------------------------------------------------------------------------
 
+// Fallback if /api/materials can't be reached — mirrors app/conductors.py
+const MATERIALS_FALLBACK = [
+  { id: "acsr", name: "ACSR (Aluminium Conductor Steel-Reinforced)", resistivity_ohm_m: 3.03e-8, gmr_factor: 0.7788 },
+  { id: "aluminium", name: "Aluminium (AAC / AAAC)", resistivity_ohm_m: 2.826e-8, gmr_factor: 0.7788 },
+  { id: "copper", name: "Copper (hard-drawn)", resistivity_ohm_m: 1.777e-8, gmr_factor: 0.7788 },
+];
+
 async function loadConductorLibrary() {
   try {
-    const res = await fetch("/api/conductors");
-    state.conductorLibrary = await res.json();
+    const res = await fetch("/api/materials");
+    const data = await res.json();
+    state.conductorLibrary = (data && data.length) ? data : MATERIALS_FALLBACK;
   } catch (e) {
-    state.conductorLibrary = [{ id: "custom", name: "Custom", type: "-", outer_diameter_mm: 0, gmr_mm: 0, resistance_ohm_per_km: 0 }];
+    state.conductorLibrary = MATERIALS_FALLBACK;
   }
 }
 
-function buildConductorTypeSelect() {
-  const sel = document.getElementById("conductor-type-select");
+function buildMaterialSelect() {
+  const sel = document.getElementById("conductor-material-select");
   sel.innerHTML = "";
-  for (const c of state.conductorLibrary) {
+  for (const m of state.conductorLibrary) {
     const opt = document.createElement("option");
-    opt.value = c.id;
-    opt.textContent = c.id === "custom" ? c.name : `${c.name} — ⌀${c.outer_diameter_mm}mm, ${c.resistance_ohm_per_km}Ω/km`;
+    opt.value = m.id;
+    opt.textContent = m.name;
     sel.appendChild(opt);
   }
-  sel.value = state.selectedTypeId;
+  sel.value = state.selectedMaterialId;
   sel.addEventListener("change", () => {
-    state.selectedTypeId = sel.value;
-    document.getElementById("custom-conductor-fields").style.display =
-      sel.value === "custom" ? "flex" : "none";
+    state.selectedMaterialId = sel.value;
+    updateConductorPreview();
   });
+  document.getElementById("conductor-radius").addEventListener("input", updateConductorPreview);
+}
+
+function buildBundleTypeSelect() {
+  const sel = document.getElementById("bundle-type-select");
+  sel.innerHTML = "";
+  for (const b of BUNDLE_TYPES) {
+    const opt = document.createElement("option");
+    opt.value = b.id;
+    opt.textContent = b.label;
+    sel.appendChild(opt);
+  }
+  sel.value = state.selectedBundleId;
+  const spacingField = document.getElementById("bundle-spacing-field");
+  const spacingInput = document.getElementById("bundle-spacing");
+
+  function syncSpacingVisibility() {
+    const meta = BUNDLE_TYPES.find(b => b.id === sel.value);
+    const multi = meta && meta.n > 1;
+    spacingField.style.display = multi ? "flex" : "none";
+    if (multi && meta.defaultSpacing != null) spacingInput.value = meta.defaultSpacing;
+  }
+  sel.addEventListener("change", () => {
+    state.selectedBundleId = sel.value;
+    syncSpacingVisibility();
+  });
+  syncSpacingVisibility();
+}
+
+// Derive GMR (mm) and resistance (ohm/km) for a solid conductor of the
+// given material and outer radius (mm). Mirrors
+// app/conductors.py:conductor_properties().
+function computeConductorValues(materialId, radiusMm) {
+  const mat = state.conductorLibrary.find(m => m.id === materialId) || state.conductorLibrary[0];
+  const rM = radiusMm / 1000;
+  const areaM2 = Math.PI * rM * rM;
+  const resistance_ohm_per_km = (mat.resistivity_ohm_m / areaM2) * 1000;
+  const gmr_mm = mat.gmr_factor * radiusMm;
+  return {
+    material_id: mat.id,
+    outer_radius_mm: radiusMm,
+    gmr_mm,
+    resistance_ohm_per_km,
+  };
 }
 
 function currentConductorTypeValues() {
-  if (state.selectedTypeId === "custom") {
-    return {
-      outer_radius_mm: parseFloat(document.getElementById("custom-diameter").value) / 2,
-      gmr_mm: parseFloat(document.getElementById("custom-gmr").value),
-      resistance_ohm_per_km: parseFloat(document.getElementById("custom-resistance").value),
-    };
+  const radiusMm = parseFloat(document.getElementById("conductor-radius").value);
+  return computeConductorValues(state.selectedMaterialId, radiusMm);
+}
+
+function updateConductorPreview() {
+  const preview = document.getElementById("conductor-preview");
+  if (!preview) return;
+  const radiusMm = parseFloat(document.getElementById("conductor-radius").value);
+  if (!radiusMm || radiusMm <= 0) { preview.textContent = "Enter a radius > 0."; return; }
+  const v = computeConductorValues(state.selectedMaterialId, radiusMm);
+  preview.textContent = `r′ (GMR) ≈ ${v.gmr_mm.toFixed(3)} mm  ·  R ≈ ${v.resistance_ohm_per_km.toFixed(4)} Ω/km`;
+}
+
+// Sub-conductor centre offsets (metres) for a bundle of the given type,
+// relative to the click/centre point. Spacing = adjacent sub-conductor
+// centre-to-centre distance (m).
+function bundleOffsets(bundleId, spacing) {
+  const s = spacing;
+  switch (bundleId) {
+    case "bundle2":
+      return [{ dx: -s / 2, dy: 0 }, { dx: s / 2, dy: 0 }];
+    case "bundle3": {
+      const R = s / Math.sqrt(3);
+      return [90, 210, 330].map(a => ({
+        dx: R * Math.cos(a * Math.PI / 180),
+        dy: R * Math.sin(a * Math.PI / 180),
+      }));
+    }
+    case "bundle4":
+      return [
+        { dx: -s / 2, dy: -s / 2 }, { dx: s / 2, dy: -s / 2 },
+        { dx: -s / 2, dy: s / 2 }, { dx: s / 2, dy: s / 2 },
+      ];
+    case "acsr_6_1":
+    case "bundle7": {
+      const offs = [{ dx: 0, dy: 0 }]; // centre strand
+      for (let k = 0; k < 6; k++) {
+        const a = k * 60 * Math.PI / 180;
+        offs.push({ dx: s * Math.cos(a), dy: s * Math.sin(a) });
+      }
+      return offs;
+    }
+    case "single":
+    default:
+      return [{ dx: 0, dy: 0 }];
   }
-  const spec = state.conductorLibrary.find(c => c.id === state.selectedTypeId);
-  return {
-    outer_radius_mm: spec.outer_diameter_mm / 2,
-    gmr_mm: spec.gmr_mm,
-    resistance_ohm_per_km: spec.resistance_ohm_per_km,
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -244,7 +343,7 @@ function bindCanvas() {
       didDrag = true;
       const world = screenToWorld(sx, sy);
       state.dragging.conductor.x = snap(world.x);
-      state.dragging.conductor.y = Math.max(0, snap(world.y));
+      state.dragging.conductor.y = snap(world.y);
       renderAll(true);
     } else if (panStart) {
       didDrag = true;
@@ -281,20 +380,35 @@ function placeConductorAtScreen(sx, sy) {
   const cluster = state.clusters.find(c => c.id === state.activeClusterId);
   if (!cluster) { alert("Select an active phase first."); return; }
   const w = screenToWorld(sx, sy);
-  if (w.y < 0) return; // conductors must be above ground
-  const type = currentConductorTypeValues();
-  if (!type.outer_radius_mm || !type.gmr_mm || !type.resistance_ohm_per_km) {
-    alert("Enter valid custom conductor values (all must be > 0) before placing.");
+
+  const radiusMm = parseFloat(document.getElementById("conductor-radius").value);
+  if (!radiusMm || radiusMm <= 0) {
+    alert("Enter a valid conductor outer radius (mm) > 0 before placing.");
     return;
   }
-  state.nextConductorSeq[cluster.id] = (state.nextConductorSeq[cluster.id] || 0) + 1;
-  const seq = state.nextConductorSeq[cluster.id];
-  cluster.conductors.push({
-    id: cluster.id + seq + "_" + Date.now().toString(36),
-    label: cluster.id + seq,
-    x: snap(w.x),
-    y: snap(Math.max(0, w.y)),
-    ...type,
+  const materialId = state.selectedMaterialId;
+  const bundleMeta = BUNDLE_TYPES.find(b => b.id === state.selectedBundleId) || BUNDLE_TYPES[0];
+  const spacing = bundleMeta.n > 1
+    ? (parseFloat(document.getElementById("bundle-spacing").value) || bundleMeta.defaultSpacing)
+    : 0;
+  if (bundleMeta.n > 1 && (!spacing || spacing <= 0)) {
+    alert("Enter a valid bundle spacing (m) > 0 before placing.");
+    return;
+  }
+  const offsets = bundleOffsets(bundleMeta.id, spacing);
+
+  state.nextConductorSeq[cluster.id] = state.nextConductorSeq[cluster.id] || 0;
+  offsets.forEach(off => {
+    state.nextConductorSeq[cluster.id] += 1;
+    const seq = state.nextConductorSeq[cluster.id];
+    const vals = computeConductorValues(materialId, radiusMm);
+    cluster.conductors.push({
+      id: cluster.id + seq + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      label: cluster.id + seq,
+      x: snap(w.x + off.dx),
+      y: snap(w.y + off.dy),
+      ...vals,
+    });
   });
   hideResults();
   renderAll();
@@ -371,7 +485,7 @@ const PRESETS = [
 function setPositions(points) {
   const type = currentConductorTypeValues();
   if (!type.outer_radius_mm || !type.gmr_mm || !type.resistance_ohm_per_km) {
-    alert("Enter valid custom conductor values (all must be > 0) before using a preset.");
+    alert("Enter a valid conductor radius (mm) > 0 before using a preset.");
     return;
   }
   state.clusters.forEach(c => c.conductors = []);
@@ -473,9 +587,9 @@ function renderClusterList() {
       row.appendChild(xInput);
 
       const yInput = document.createElement("input");
-      yInput.type = "number"; yInput.step = "0.05"; yInput.min = "0"; yInput.value = cond.y.toFixed(2);
+      yInput.type = "number"; yInput.step = "0.05"; yInput.value = cond.y.toFixed(2);
       yInput.title = "y / height (m)";
-      yInput.addEventListener("change", () => { cond.y = Math.max(0, parseFloat(yInput.value) || 0); hideResults(); renderGrid(); });
+      yInput.addEventListener("change", () => { cond.y = parseFloat(yInput.value) || 0; hideResults(); renderGrid(); });
       row.appendChild(yInput);
 
       const del = document.createElement("button");
@@ -487,6 +601,37 @@ function renderClusterList() {
       row.appendChild(del);
 
       card.appendChild(row);
+
+      const row2 = document.createElement("div");
+      row2.className = "cluster-conductor-row2";
+
+      const rInput = document.createElement("input");
+      rInput.type = "number"; rInput.step = "0.1"; rInput.min = "0.1";
+      rInput.value = cond.outer_radius_mm.toFixed(2);
+      rInput.title = "Outer radius (mm) — sets this sub-conductor's own GMR & resistance";
+      rInput.addEventListener("change", () => {
+        const r = parseFloat(rInput.value);
+        if (!r || r <= 0) { rInput.value = cond.outer_radius_mm.toFixed(2); return; }
+        Object.assign(cond, computeConductorValues(cond.material_id, r));
+        hideResults(); renderAll();
+      });
+      row2.appendChild(rInput);
+
+      const matSelect = document.createElement("select");
+      state.conductorLibrary.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id; opt.textContent = m.name.replace(/\s*\(.*\)$/, "");
+        matSelect.appendChild(opt);
+      });
+      matSelect.value = cond.material_id;
+      matSelect.title = "Material — recomputes this sub-conductor's GMR & resistance";
+      matSelect.addEventListener("change", () => {
+        Object.assign(cond, computeConductorValues(matSelect.value, cond.outer_radius_mm));
+        hideResults(); renderAll();
+      });
+      row2.appendChild(matSelect);
+
+      card.appendChild(row2);
     });
 
     wrap.appendChild(card);
@@ -536,7 +681,6 @@ function renderGrid() {
   const endJ = Math.ceil(worldTop / gridStepM);
   for (let j = startJ; j <= endJ; j++) {
     const y = j * gridStepM;
-    if (y < 0) continue;
     const { sy } = worldToScreen(0, y);
     const major = j % majorEvery === 0;
     const line = ns("line");

@@ -1,68 +1,72 @@
 """
-A small library of standard ACSR (Aluminium Conductor Steel Reinforced)
-conductor types, for convenience so users don't have to look up GMR/
-resistance/diameter from scratch.
+Conductor material library.
 
-Values are widely-published textbook / manufacturer catalogue figures
-(60 Hz, 25 deg C AC resistance) and are ACCURATE ENOUGH FOR LEARNING AND
-PRELIMINARY DESIGN, but should be re-verified against a manufacturer
-datasheet or IS 398 tables before use in a real engineering deliverable.
+Instead of picking a fixed named product from a catalogue, the user
+chooses a MATERIAL (ACSR / Aluminium / Copper) and an outer radius for
+each individual sub-conductor; GMR and resistance are then derived from
+first principles:
 
-All dimensions are stored in metres and ohms/metre internally.
+  * Self GMR (r') = gmr_factor * outer_radius
+    gmr_factor = 0.7788 = e^(-1/4) is the exact value for a solid,
+    non-stranded round conductor. It is used here as the standard
+    teaching approximation for stranded conductors too (ACSR / AAC),
+    since exact strand-layout GMR needs manufacturer strand geometry
+    that isn't available for an arbitrary user-chosen radius.
+
+  * Resistance = resistivity / cross-sectional area, scaled to ohm/km.
+    Resistivity values are typical 20 degC figures. For ACSR the
+    aluminium resistivity is used (dominant conduction path); the small
+    resistance reduction from the steel core is neglected, which is the
+    standard simplification used in undergraduate treatments.
+
+These figures are ACCURATE ENOUGH FOR LEARNING AND PRELIMINARY DESIGN —
+verify against a manufacturer datasheet or IS 398 tables before using
+this tool for a real engineering deliverable.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Dict, List, TypedDict
 
 
-class ConductorSpec(TypedDict):
+class MaterialSpec(TypedDict):
     id: str
     name: str
-    type: str
-    outer_diameter_mm: float
-    gmr_mm: float                 # self GMR (r'), for inductance
-    resistance_ohm_per_km: float  # AC, 60 Hz, 25 deg C (approx.)
+    resistivity_ohm_m: float   # at ~20 deg C
+    gmr_factor: float          # r' = gmr_factor * outer_radius
 
 
 # fmt: off
-CONDUCTOR_LIBRARY: List[ConductorSpec] = [
-    {"id": "custom", "name": "Custom (enter values manually)", "type": "-",
-     "outer_diameter_mm": 0, "gmr_mm": 0, "resistance_ohm_per_km": 0},
+MATERIAL_LIBRARY: List[MaterialSpec] = [
+    {"id": "acsr", "name": "ACSR (Aluminium Conductor Steel-Reinforced)",
+     "resistivity_ohm_m": 3.03e-8, "gmr_factor": 0.7788},
 
-    {"id": "acsr_sparrow", "name": "ACSR Sparrow (25 mm²)", "type": "ACSR",
-     "outer_diameter_mm": 6.30, "gmr_mm": 2.35, "resistance_ohm_per_km": 1.370},
+    {"id": "aluminium", "name": "Aluminium (AAC / AAAC)",
+     "resistivity_ohm_m": 2.826e-8, "gmr_factor": 0.7788},
 
-    {"id": "acsr_raccoon", "name": "ACSR Raccoon (80 mm²)", "type": "ACSR",
-     "outer_diameter_mm": 11.70, "gmr_mm": 4.42, "resistance_ohm_per_km": 0.3959},
-
-    {"id": "acsr_dog", "name": "ACSR Dog (100 mm², 6/4.72+7/1.57)", "type": "ACSR",
-     "outer_diameter_mm": 14.15, "gmr_mm": 5.35, "resistance_ohm_per_km": 0.2792},
-
-    {"id": "acsr_panther", "name": "ACSR Panther (200 mm²)", "type": "ACSR",
-     "outer_diameter_mm": 21.00, "gmr_mm": 8.01, "resistance_ohm_per_km": 0.1390},
-
-    {"id": "acsr_zebra", "name": "ACSR Zebra (420 mm²)", "type": "ACSR",
-     "outer_diameter_mm": 28.62, "gmr_mm": 10.90, "resistance_ohm_per_km": 0.0676},
-
-    {"id": "acsr_moose", "name": "ACSR Moose (520 mm²)", "type": "ACSR",
-     "outer_diameter_mm": 31.77, "gmr_mm": 12.24, "resistance_ohm_per_km": 0.0570},
-
-    {"id": "acsr_drake", "name": "ACSR Drake (795 kcmil, 26/7)", "type": "ACSR",
-     "outer_diameter_mm": 28.14, "gmr_mm": 11.28, "resistance_ohm_per_km": 0.0803},
-
-    {"id": "acsr_cardinal", "name": "ACSR Cardinal (954 kcmil, 54/7)", "type": "ACSR",
-     "outer_diameter_mm": 30.38, "gmr_mm": 12.30, "resistance_ohm_per_km": 0.0684},
-
-    {"id": "aaac_generic", "name": "AAAC generic (150 mm²)", "type": "AAAC",
-     "outer_diameter_mm": 15.90, "gmr_mm": 6.19, "resistance_ohm_per_km": 0.2130},
-
-    {"id": "copper_hard_drawn", "name": "Hard-drawn copper (round, 100 mm²)",
-     "type": "Cu", "outer_diameter_mm": 11.28,
-     "gmr_mm": 4.39,  # 0.7788 * r for a solid non-stranded round conductor
-     "resistance_ohm_per_km": 0.1741},
+    {"id": "copper", "name": "Copper (hard-drawn)",
+     "resistivity_ohm_m": 1.777e-8, "gmr_factor": 0.7788},
 ]
 # fmt: on
 
+MATERIAL_BY_ID: Dict[str, MaterialSpec] = {m["id"]: m for m in MATERIAL_LIBRARY}
 
-CONDUCTOR_BY_ID: Dict[str, ConductorSpec] = {c["id"]: c for c in CONDUCTOR_LIBRARY}
+
+def conductor_properties(material_id: str, outer_radius_mm: float) -> dict:
+    """Derive GMR (mm) and resistance (ohm/km) for a solid conductor of
+    the given material and outer radius (mm)."""
+    if material_id not in MATERIAL_BY_ID:
+        raise ValueError(f"Unknown material '{material_id}'")
+    if outer_radius_mm <= 0:
+        raise ValueError("Outer radius must be > 0")
+    mat = MATERIAL_BY_ID[material_id]
+    r_m = outer_radius_mm / 1000.0
+    area_m2 = math.pi * r_m * r_m
+    resistance_ohm_per_km = (mat["resistivity_ohm_m"] / area_m2) * 1000.0
+    gmr_mm = mat["gmr_factor"] * outer_radius_mm
+    return {
+        "outer_radius_mm": outer_radius_mm,
+        "gmr_mm": gmr_mm,
+        "resistance_ohm_per_km": resistance_ohm_per_km,
+    }

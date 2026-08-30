@@ -55,20 +55,26 @@
     </section>
 
     <section class="panel-block">
-      <h2>Conductor type</h2>
-      <select id="conductor-type-select"></select>
-      <div id="custom-conductor-fields" class="custom-fields" style="display:none;">
-        <label>Outer diameter (mm)
-          <input type="number" id="custom-diameter" value="20" min="0.1" step="0.1" />
-        </label>
-        <label>Self GMR — r′ (mm)
-          <input type="number" id="custom-gmr" value="7.79" min="0.01" step="0.01" />
-        </label>
-        <label>Resistance (Ω/km)
-          <input type="number" id="custom-resistance" value="0.1" min="0.0001" step="0.001" />
-        </label>
-      </div>
-      <p class="hint">Click empty grid space to place a conductor of this type into the active phase. Drag placed conductors to reposition.</p>
+      <h2>Conductor</h2>
+      <label class="stacked-label">Material
+        <select id="conductor-material-select"></select>
+      </label>
+      <label class="stacked-label">Outer radius (mm)
+        <input type="number" id="conductor-radius" value="11" min="0.1" step="0.1" />
+      </label>
+      <div class="computed-preview" id="conductor-preview"></div>
+      <p class="hint">Radius is set per conductor — after placing, edit each sub-conductor's own radius and material individually in the <strong>Phase clusters</strong> panel on the right.</p>
+    </section>
+
+    <section class="panel-block">
+      <h2>Strand / bundle</h2>
+      <label class="stacked-label">Configuration
+        <select id="bundle-type-select"></select>
+      </label>
+      <label class="stacked-label" id="bundle-spacing-field">Bundle spacing (m)
+        <input type="number" id="bundle-spacing" value="0.4" min="0.001" step="0.01" />
+      </label>
+      <p class="hint">Click empty grid space to place this conductor (or the whole bundle pattern, centred on the click) into the active phase. Drag any placed sub-conductor to reposition it.</p>
     </section>
 
     <section class="panel-block">
@@ -116,7 +122,7 @@
 </main>
 
 <footer class="app-footer">
-  Conductor library values are approximate published catalogue figures for learning and preliminary design — verify against a manufacturer datasheet or IS 398 tables before real engineering use. Formulas: L = (μ₀/2π)·ln(GMD/GMR), C = 2πε₀ / ln(GMD/GMR꜀).
+  GMR and resistance are derived from your chosen material and radius (r′ = 0.7788·r; R = ρ/A) — a standard teaching approximation, accurate enough for learning and preliminary design. Verify against a manufacturer datasheet or IS 398 tables before real engineering use. Formulas: L = (μ₀/2π)·ln(GMD/GMR), C = 2πε₀ / ln(GMD/GMR꜀). The grid extends below y=0 for placement flexibility; y is conductor height above the y=0 reference line.
 </footer>
 
 <script src="/static/app.js"></script>

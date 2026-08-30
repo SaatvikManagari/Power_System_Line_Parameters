@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from .conductors import CONDUCTOR_LIBRARY
+from .conductors import MATERIAL_LIBRARY
 from .models import CalculationRequest, CalculationResult
 from .service import run_calculation
 
@@ -30,9 +30,9 @@ app.add_middleware(
 )
 
 
-@app.get("/api/conductors")
-def get_conductor_library():
-    return CONDUCTOR_LIBRARY
+@app.get("/api/materials")
+def get_material_library():
+    return MATERIAL_LIBRARY
 
 
 @app.post("/api/calculate", response_model=CalculationResult)

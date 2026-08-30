@@ -11,12 +11,28 @@ constant, computed from first principles rather than a lookup table.
 
 ## How it works
 
-- **Grid** — an SVG canvas in real-world metres. Click empty space to drop
-  a conductor of the selected type into the active phase; drag existing
-  conductors to reposition them; edit exact coordinates numerically in the
+- **Grid** — an SVG canvas in real-world metres. The grid extends both
+  above and below `y = 0` for placement flexibility (y is conductor
+  height above the reference line; negative values are allowed). Click
+  empty space to drop a conductor (or a whole bundle pattern, centred on
+  the click) into the active phase; drag any placed sub-conductor to
+  reposition it individually; edit exact coordinates numerically in the
   side panel.
+- **Conductor material & radius** — pick a **material** (ACSR, Aluminium,
+  or Copper) and an **outer radius (mm)**. GMR and resistance are derived
+  from first principles (`r' = 0.7788·r`, `R = ρ/A`) rather than looked
+  up from a fixed product catalogue, so any radius can be modelled. Each
+  placed sub-conductor's radius and material can be edited individually
+  afterwards in the **Phase clusters** panel — bundles don't have to be
+  uniform.
+- **Strand / bundle configuration** — choose how many sub-conductors are
+  placed per click and how they're arranged: *Single*, *2-Bundle*
+  (twin), *3-Bundle* (triangular), *4-Bundle* (square), *6/1 ACSR* (6
+  strands in a hexagonal ring around 1 core), or *7-Bundle* (hex ring +
+  centre). A **bundle spacing** field sets the centre-to-centre distance
+  between adjacent sub-conductors in the pattern.
 - **Clusters** — each phase is a *cluster* of one or more sub-conductors
-  (a "bundle"). A cluster with 2–4 closely-spaced sub-conductors models a
+  (a "bundle"). A cluster with 2+ closely-spaced sub-conductors models a
   bundled EHV conductor; a cluster with 1 sub-conductor models a plain
   single wire.
 - **System type** — *Single Phase* gives you exactly 2 clusters (go/return
@@ -64,7 +80,7 @@ power-line-calc/
 │   ├── models.py         Pydantic request/response schemas
 │   ├── calculations.py   Pure-math physics engine (GMR/GMD/L/C/R)
 │   ├── service.py        Glue between API models and the physics engine
-│   └── conductors.py     Built-in ACSR/AAAC/Cu conductor library
+│   └── conductors.py     ACSR/Aluminium/Copper material formulas (GMR, R)
 ├── static/
 │   ├── index.html         Frontend shell
 │   ├── app.js             Grid interaction + API calls
@@ -130,18 +146,25 @@ pytest tests/ -v
 
 ## Extending it
 
-- Add more conductors to `app/conductors.py` (id, name, diameter, GMR,
-  resistance) — they show up in the frontend dropdown automatically.
+- Add more materials (id, name, resistivity, GMR factor) to
+  `MATERIAL_LIBRARY` in `app/conductors.py` — they show up in the
+  frontend material dropdown automatically.
+- Add more bundle/strand layouts by extending `BUNDLE_TYPES` and
+  `bundleOffsets()` in `app.js` (each entry just needs a sub-conductor
+  count and an offset-generating function).
 - The N-phase "custom" mode already supports up to 6 clusters in the UI;
   `equivalent_gmd()` in `calculations.py` is fully general, so raising
   that cap is a one-line change (`state.clusters.length >= 6` in `app.js`).
-- Skin-effect / temperature-corrected AC resistance, or per-conductor
-  sag/tension, are natural next additions to `app/conductors.py` and
-  `app/service.py`.
+- Skin-effect / temperature-corrected AC resistance, exact stranded-conductor
+  GMR (rather than the solid-conductor 0.7788·r approximation), or
+  per-conductor sag/tension, are natural next additions to
+  `app/conductors.py` and `app/service.py`.
 
 ## Accuracy note
 
-Conductor catalogue values in `app/conductors.py` are widely-published
-approximate figures intended for learning and preliminary design. Verify
-against a manufacturer datasheet or IS 398 tables before using this tool
-for a real engineering deliverable.
+GMR and resistance in `app/conductors.py` are derived from the chosen
+material and radius using standard textbook approximations (`r' =
+0.7788·r` for GMR; `R = ρ/A` for resistance), not exact manufacturer
+strand geometry. These are ACCURATE ENOUGH FOR LEARNING AND PRELIMINARY
+DESIGN. Verify against a manufacturer datasheet or IS 398 tables before
+using this tool for a real engineering deliverable.
